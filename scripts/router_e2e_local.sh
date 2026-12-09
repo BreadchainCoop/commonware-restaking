@@ -43,26 +43,36 @@ echo -e "${YELLOW}Step 2: Setting up environment files...${NC}"
 # Copy config template
 cp config/config.example.json config/config.json
 
-# Update .env for local mode
+# Create .env from the template if there isn't one yet
+if [ ! -f .env ]; then
+    cp example.env .env
+fi
+
+# Update .env for local mode.
+#
+# Portability: `sed -i ''` only works with BSD sed (macOS) and a bare `sed -i`
+# only works with GNU sed (Linux). `-i.bak` (suffix attached, no space) works
+# with both, so edit in place that way and delete the backup afterwards.
 echo "Configuring .env for local mode..."
-sed -i '' 's|^HTTP_RPC=.*|HTTP_RPC=http://localhost:8545|' .env
-sed -i '' 's|^WS_RPC=.*|WS_RPC=ws://localhost:8545|' .env
-sed -i '' 's|^RPC_URL=.*|RPC_URL=http://ethereum:8545|' .env
-sed -i '' 's|^ENVIRONMENT=.*|ENVIRONMENT=LOCAL|' .env
 
 # Use default Anvil private key for testing
 DEFAULT_PRIVATE_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
-sed -i '' "s|^PRIVATE_KEY=.*|PRIVATE_KEY=$DEFAULT_PRIVATE_KEY|" .env
-sed -i '' "s|^FUNDED_KEY=.*|FUNDED_KEY=$DEFAULT_PRIVATE_KEY|" .env
+# The local chain forks Sepolia; override by exporting FORK_URL before running.
+FORK_URL="${FORK_URL:-https://ethereum-sepolia-rpc.publicnode.com}"
 
-# Set Sepolia contract addresses for LOCAL mode
-sed -i '' 's|^#DELEGATION_MANAGER_ADDRESS=|DELEGATION_MANAGER_ADDRESS=|' .env
-sed -i '' 's|^#STRATEGY_MANAGER_ADDRESS=|STRATEGY_MANAGER_ADDRESS=|' .env
-sed -i '' 's|^#LST_CONTRACT_ADDRESS=|LST_CONTRACT_ADDRESS=|' .env
-sed -i '' 's|^#LST_STRATEGY_ADDRESS=|LST_STRATEGY_ADDRESS=|' .env
-sed -i '' 's|^#BLS_SIGNATURE_CHECKER_ADDRESS=|BLS_SIGNATURE_CHECKER_ADDRESS=|' .env
-sed -i '' 's|^#OPERATOR_STATE_RETRIEVER_ADDRESS=|OPERATOR_STATE_RETRIEVER_ADDRESS=|' .env
-sed -i '' 's|^#ALLOCATION_MANAGER_ADDRESS=|ALLOCATION_MANAGER_ADDRESS=|' .env
+# The address range uncomments the Sepolia block of example.env only (the local
+# chain is a Sepolia fork), leaving the Mainnet block commented out.
+sed -i.bak \
+    -e 's|^HTTP_RPC=.*|HTTP_RPC=http://localhost:8545|' \
+    -e 's|^WS_RPC=.*|WS_RPC=ws://localhost:8545|' \
+    -e 's|^RPC_URL=.*|RPC_URL=http://ethereum:8545|' \
+    -e 's|^ENVIRONMENT=.*|ENVIRONMENT=LOCAL|' \
+    -e "s|^# *FORK_URL=.*|FORK_URL=$FORK_URL|" \
+    -e "s|^PRIVATE_KEY=.*|PRIVATE_KEY=$DEFAULT_PRIVATE_KEY|" \
+    -e "s|^FUNDED_KEY=.*|FUNDED_KEY=$DEFAULT_PRIVATE_KEY|" \
+    -e '/EigenLayer Contract Addresses (Sepolia Testnet)/,/^$/s|^# *\([A-Z_]*_ADDRESS=\)|\1|' \
+    .env
+rm -f .env.bak
 
 echo "Environment configuration complete"
 
@@ -152,9 +162,9 @@ else
     docker compose logs router
     
     echo -e "${YELLOW}Node logs:${NC}"
-    docker compose logs node1 --tail=20
-    docker compose logs node2 --tail=20
-    docker compose logs node3 --tail=20
+    docker compose logs node-1 --tail=20
+    docker compose logs node-2 --tail=20
+    docker compose logs node-3 --tail=20
     
     echo -e "${YELLOW}EigenLayer logs:${NC}"
     docker compose logs eigenlayer --tail=50
