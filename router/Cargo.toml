@@ -25,3 +25,8 @@ futures = { workspace = true }
 rand_core = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+# Matches the tower version alloy's `Transport` is built on (not the workspace's 0.4).
+tower = "0.5"
