@@ -406,7 +406,6 @@ mod tests {
     use commonware_utils::{Participant, TryCollect};
     use std::sync::{Arc, Mutex};
     use std::task::{Context, Poll};
-    use tower::Service as _;
 
     /// Test transport that records every JSON-RPC request and delegates the
     /// response to an inner [`MockTransport`].
