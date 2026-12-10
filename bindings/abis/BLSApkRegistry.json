@@ -1,5 +1,16 @@
 [
     {
+        "type": "constructor",
+        "inputs": [
+            {
+                "name": "_slashingRegistryCoordinator",
+                "type": "address",
+                "internalType": "contract ISlashingRegistryCoordinator"
+            }
+        ],
+        "stateMutability": "nonpayable"
+    },
+    {
         "type": "function",
         "name": "apkHistory",
         "inputs": [
@@ -9,24 +20,24 @@
                 "internalType": "uint8"
             },
             {
-                "name": "index",
+                "name": "",
                 "type": "uint256",
                 "internalType": "uint256"
             }
         ],
         "outputs": [
             {
-                "name": "",
+                "name": "apkHash",
                 "type": "bytes24",
                 "internalType": "bytes24"
             },
             {
-                "name": "",
+                "name": "updateBlockNumber",
                 "type": "uint32",
                 "internalType": "uint32"
             },
             {
-                "name": "",
+                "name": "nextUpdateBlockNumber",
                 "type": "uint32",
                 "internalType": "uint32"
             }
@@ -45,12 +56,12 @@
         ],
         "outputs": [
             {
-                "name": "",
+                "name": "X",
                 "type": "uint256",
                 "internalType": "uint256"
             },
             {
-                "name": "",
+                "name": "Y",
                 "type": "uint256",
                 "internalType": "uint256"
             }
@@ -231,7 +242,7 @@
         ],
         "outputs": [
             {
-                "name": "operator",
+                "name": "",
                 "type": "address",
                 "internalType": "address"
             }
@@ -250,7 +261,7 @@
         ],
         "outputs": [
             {
-                "name": "operatorId",
+                "name": "",
                 "type": "bytes32",
                 "internalType": "bytes32"
             }
@@ -443,12 +454,12 @@
         ],
         "outputs": [
             {
-                "name": "",
+                "name": "X",
                 "type": "uint256",
                 "internalType": "uint256"
             },
             {
-                "name": "",
+                "name": "Y",
                 "type": "uint256",
                 "internalType": "uint256"
             }
@@ -619,6 +630,49 @@
         "stateMutability": "view"
     },
     {
+        "type": "function",
+        "name": "verifyAndRegisterG2PubkeyForOperator",
+        "inputs": [
+            {
+                "name": "operator",
+                "type": "address",
+                "internalType": "address"
+            },
+            {
+                "name": "pubkeyG2",
+                "type": "tuple",
+                "internalType": "struct BN254.G2Point",
+                "components": [
+                    {
+                        "name": "X",
+                        "type": "uint256[2]",
+                        "internalType": "uint256[2]"
+                    },
+                    {
+                        "name": "Y",
+                        "type": "uint256[2]",
+                        "internalType": "uint256[2]"
+                    }
+                ]
+            }
+        ],
+        "outputs": [],
+        "stateMutability": "nonpayable"
+    },
+    {
+        "type": "event",
+        "name": "Initialized",
+        "inputs": [
+            {
+                "name": "version",
+                "type": "uint8",
+                "indexed": false,
+                "internalType": "uint8"
+            }
+        ],
+        "anonymous": false
+    },
+    {
         "type": "event",
         "name": "NewG2PubkeyRegistration",
         "inputs": [
@@ -766,6 +820,21 @@
     {
         "type": "error",
         "name": "BlockNumberTooRecent",
+        "inputs": []
+    },
+    {
+        "type": "error",
+        "name": "ECAddFailed",
+        "inputs": []
+    },
+    {
+        "type": "error",
+        "name": "ECMulFailed",
+        "inputs": []
+    },
+    {
+        "type": "error",
+        "name": "ECPairingFailed",
         "inputs": []
     },
     {

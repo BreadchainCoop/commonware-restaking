@@ -6,45 +6,24 @@
                 "name": "_registryCoordinator",
                 "type": "address",
                 "internalType": "contract ISlashingRegistryCoordinator"
+            },
+            {
+                "name": "_avsServiceManager",
+                "type": "address",
+                "internalType": "contract IAvsServiceManager"
             }
         ],
         "stateMutability": "nonpayable"
     },
     {
         "type": "function",
-        "name": "BLOCK_STALE_MEASURE",
+        "name": "AVS_SERVICE_MANAGER",
         "inputs": [],
         "outputs": [
             {
                 "name": "",
-                "type": "uint32",
-                "internalType": "uint32"
-            }
-        ],
-        "stateMutability": "view"
-    },
-    {
-        "type": "function",
-        "name": "QUORUM_THRESHOLD",
-        "inputs": [],
-        "outputs": [
-            {
-                "name": "",
-                "type": "uint256",
-                "internalType": "uint256"
-            }
-        ],
-        "stateMutability": "view"
-    },
-    {
-        "type": "function",
-        "name": "THRESHOLD_DENOMINATOR",
-        "inputs": [],
-        "outputs": [
-            {
-                "name": "",
-                "type": "uint256",
-                "internalType": "uint256"
+                "type": "address",
+                "internalType": "contract IAvsServiceManager"
             }
         ],
         "stateMutability": "view"
