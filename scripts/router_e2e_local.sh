@@ -16,8 +16,10 @@ LOG_DIR="$PROJECT_ROOT/logs"
 # Create logs directory
 mkdir -p "$LOG_DIR"
 
-# Copy of the user's own .env, taken before it is rewritten for local mode
-# (outside the repo, mode 0600). Put back on exit so real keys aren't lost.
+# The user's own .env, moved aside (renamed, so its mode, contents and any
+# symlink are untouched) while the local-mode .env is in place. ENV_BACKUP is
+# set only once the move has succeeded; cleanup moves the file back on exit.
+ENV_BACKUP_PATH="$PROJECT_ROOT/.env.e2e.bak"  # gitignored via *.bak
 ENV_BACKUP=""
 
 # Cleanup function
@@ -25,15 +27,18 @@ cleanup() {
     echo -e "${YELLOW}Cleaning up Docker containers...${NC}"
     cd "$PROJECT_ROOT"
     docker compose down || true
-    if [ -n "$ENV_BACKUP" ] && [ -f "$ENV_BACKUP" ]; then
+    if [ -n "$ENV_BACKUP" ] && { [ -e "$ENV_BACKUP" ] || [ -L "$ENV_BACKUP" ]; }; then
         mv -f "$ENV_BACKUP" "$PROJECT_ROOT/.env"
+        ENV_BACKUP=""
         echo "Restored your original .env"
     fi
     echo -e "${GREEN}Cleanup completed${NC}"
 }
 
-# Set trap for cleanup
-trap cleanup EXIT INT TERM
+# Set trap for cleanup. Interrupts exit (running cleanup once, via EXIT) rather
+# than running cleanup and then carrying on with the script.
+trap cleanup EXIT
+trap 'exit 130' INT TERM
 
 echo -e "${GREEN}Starting BLS Signature Aggregation Integration Test${NC}"
 echo "Project root: $PROJECT_ROOT"
@@ -51,30 +56,38 @@ echo -e "${YELLOW}Step 2: Setting up environment files...${NC}"
 # Copy config template
 cp config/config.example.json config/config.json
 
-# docker compose reads .env, so the local settings have to go there. Start from
-# the user's .env if there is one (backed up and restored by cleanup), otherwise
-# from the template.
-if [ -f .env ]; then
-    ENV_BACKUP="$(mktemp)"
-    cp .env "$ENV_BACKUP"
-    ENV_SOURCE="$ENV_BACKUP"
-    echo "Backed up your .env; it will be restored when the script exits"
-else
-    ENV_SOURCE="example.env"
+# docker compose reads .env, so the local settings have to go there. The local
+# .env is always built from example.env, so the run doesn't depend on personal
+# settings; an existing .env is moved aside first and moved back by cleanup.
+if [ -e "$ENV_BACKUP_PATH" ] || [ -L "$ENV_BACKUP_PATH" ]; then
+    echo -e "${RED}.env.e2e.bak already exists, probably your .env from an interrupted run.${NC}"
+    echo "Move it back to .env (or delete it) and run the script again."
+    exit 1
 fi
 
-# Write .env for local mode. sed reads the source and writes .env through a
-# redirect rather than editing in place, so there is no `sed -i` (whose syntax
-# differs between GNU and BSD sed) and no .bak file holding keys.
+# Fork source: an exported FORK_URL, else an uncommented FORK_URL in the user's
+# .env, else the public Sepolia RPC.
+if [ -z "${FORK_URL:-}" ] && [ -f .env ]; then
+    FORK_URL="$(sed -n "s/^FORK_URL=[\"']\{0,1\}\([^ #\"']*\).*/\1/p" .env | tail -n 1)"
+fi
+FORK_URL="${FORK_URL:-https://ethereum-sepolia-rpc.publicnode.com}"
+
+if [ -e .env ] || [ -L .env ]; then
+    mv .env "$ENV_BACKUP_PATH"
+    ENV_BACKUP="$ENV_BACKUP_PATH"
+    echo "Moved your .env to .env.e2e.bak; it will be restored when the script exits"
+fi
+
+# Write .env for local mode. sed reads example.env and writes a new .env through
+# a redirect rather than editing in place, so there is no `sed -i` (whose syntax
+# differs between GNU and BSD sed) and no stray backup file.
 echo "Configuring .env for local mode..."
 
 # Use default Anvil private key for testing
 DEFAULT_PRIVATE_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80"
-# The local chain forks Sepolia; override by exporting FORK_URL before running.
-FORK_URL="${FORK_URL:-https://ethereum-sepolia-rpc.publicnode.com}"
 
-# Any FORK_URL line, commented or not, is dropped and the chosen URL appended
-# with printf, so the URL never passes through sed (no escaping of & | \).
+# Any FORK_URL line is dropped and the chosen URL appended with printf, so the
+# URL never passes through sed (no escaping of & | \).
 # The address range uncomments the Sepolia block of example.env only (the local
 # chain is a Sepolia fork), leaving the Mainnet block commented out.
 sed \
@@ -86,7 +99,11 @@ sed \
     -e "s|^PRIVATE_KEY=.*|PRIVATE_KEY=$DEFAULT_PRIVATE_KEY|" \
     -e "s|^FUNDED_KEY=.*|FUNDED_KEY=$DEFAULT_PRIVATE_KEY|" \
     -e '/EigenLayer Contract Addresses (Sepolia Testnet)/,/^$/s|^# *\([A-Z_]*_ADDRESS=\)|\1|' \
-    "$ENV_SOURCE" > .env
+    example.env > .env
+# End the last line before appending (sed keeps a missing final newline)
+if [ -n "$(tail -c 1 .env)" ]; then
+    echo >> .env
+fi
 printf 'FORK_URL=%s\n' "$FORK_URL" >> .env
 
 echo "Environment configuration complete"
