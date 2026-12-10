@@ -65,3 +65,9 @@ cargo run --release -- --key-file operator1.bls.key.json --port 3001 --router pu
 ```
 
 Run one process per operator, each with its own `--key-file` and `--port`.
+
+`--key-file` may be an encrypted EigenLayer BLS keystore (as written by
+`eigenlayer keys create --key-type bls`) or, for local development only, a
+plaintext `{"privateKey": "<decimal>"}` file. The password for an encrypted
+keystore is read from `--key-password-file <path>` if given, otherwise from the
+`BLS_KEY_PASSWORD` environment variable.

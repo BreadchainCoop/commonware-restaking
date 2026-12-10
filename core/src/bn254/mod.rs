@@ -1,3 +1,4 @@
+pub mod keystore;
 pub mod scheme;
 
 pub use scheme::{Bn254Certificate, Bn254Scheme};

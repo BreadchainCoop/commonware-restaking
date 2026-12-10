@@ -7,6 +7,7 @@ edition.workspace = true
 test-utils = []
 
 [dependencies]
+aes = { workspace = true }
 alloy = { workspace = true }
 alloy-primitives = { workspace = true }
 anyhow = { workspace = true }
@@ -24,10 +25,16 @@ commonware-p2p = { workspace = true }
 commonware-parallel = { workspace = true }
 commonware-runtime = { workspace = true }
 commonware-utils = { workspace = true }
+ctr = { workspace = true }
 eigen-crypto-bn254 = { workspace = true }
 hex = { workspace = true }
+pbkdf2 = { workspace = true }
 rand = { workspace = true }
 rand_core = { workspace = true }
+scrypt = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
 
 [dev-dependencies]
 criterion = { version = "0.5", features = ["html_reports"] }
