@@ -1,3 +1,26 @@
+# Shared settings, reused below via YAML anchors so they're changed in one place.
+x-app-env: &app-env
+  - HTTP_RPC=http://ethereum:8545
+  - WS_RPC=ws://ethereum:8545
+  - AVS_DEPLOYMENT_PATH=/app/.nodes/avs_deploy.json
+  - STORAGE_DIR=/app/data
+
+x-node-base: &node-base
+  build:
+    context: .
+    dockerfile: examples/counter/node/Dockerfile
+  pull_policy: always
+  platform: linux/amd64
+  depends_on:
+    eigenlayer:
+      condition: service_completed_successfully
+    ethereum:
+      condition: service_started
+  env_file:
+    - .env
+  environment: *app-env
+  restart: unless-stopped
+
 services:
   ethereum:
     platform: linux/amd64
@@ -34,113 +57,40 @@ services:
       - .env
     restart: unless-stopped
 
+  # The operator nodes share everything in x-node-base; each one sets only its
+  # key file, port and data volume.
   node-1:
-    build:
-      context: .
-      dockerfile: examples/counter/node/Dockerfile
-    pull_policy: always
-    platform: linux/amd64
-    depends_on:
-      eigenlayer:
-        condition: service_completed_successfully
-      ethereum:
-        condition: service_started
-    env_file:
-      - .env
-    environment:
-      - HTTP_RPC=http://ethereum:8545
-      - WS_RPC=ws://ethereum:8545
-      - AVS_DEPLOYMENT_PATH=/app/.nodes/avs_deploy.json
-      - STORAGE_DIR=/app/data
+    <<: *node-base
     volumes:
       - ./config/.nodes/operator_keys/testacc1.private.bls.key.json:/app/key.json:ro
       - ./config/.nodes:/app/.nodes:ro
       - ./config/public_router.json:/app/public_router.json:ro
       - node-1-data:/app/data
-    command:
-      [
-        "--key-file",
-        "/app/key.json",
-        "--port",
-        "3001",
-        "--router",
-        "/app/public_router.json",
-      ]
+    command: ["--key-file", "/app/key.json", "--port", "3001", "--router", "/app/public_router.json"]
     ports:
       - "3001:3001"
-    restart: unless-stopped
 
   node-2:
-    build:
-      context: .
-      dockerfile: examples/counter/node/Dockerfile
-    pull_policy: always
-    platform: linux/amd64
-    depends_on:
-      eigenlayer:
-        condition: service_completed_successfully
-      ethereum:
-        condition: service_started
-    env_file:
-      - .env
-    environment:
-      - HTTP_RPC=http://ethereum:8545
-      - WS_RPC=ws://ethereum:8545
-      - AVS_DEPLOYMENT_PATH=/app/.nodes/avs_deploy.json
-      - STORAGE_DIR=/app/data
+    <<: *node-base
     volumes:
       - ./config/.nodes/operator_keys/testacc2.private.bls.key.json:/app/key.json:ro
       - ./config/.nodes:/app/.nodes:ro
       - ./config/public_router.json:/app/public_router.json:ro
       - node-2-data:/app/data
-    command:
-      [
-        "--key-file",
-        "/app/key.json",
-        "--port",
-        "3002",
-        "--router",
-        "/app/public_router.json",
-      ]
+    command: ["--key-file", "/app/key.json", "--port", "3002", "--router", "/app/public_router.json"]
     ports:
       - "3002:3002"
-    restart: unless-stopped
 
   node-3:
-    build:
-      context: .
-      dockerfile: examples/counter/node/Dockerfile
-    pull_policy: always
-    platform: linux/amd64
-    depends_on:
-      eigenlayer:
-        condition: service_completed_successfully
-      ethereum:
-        condition: service_started
-    env_file:
-      - .env
-    environment:
-      - HTTP_RPC=http://ethereum:8545
-      - WS_RPC=ws://ethereum:8545
-      - AVS_DEPLOYMENT_PATH=/app/.nodes/avs_deploy.json
-      - STORAGE_DIR=/app/data
+    <<: *node-base
     volumes:
       - ./config/.nodes/operator_keys/testacc3.private.bls.key.json:/app/key.json:ro
       - ./config/.nodes:/app/.nodes:ro
       - ./config/public_router.json:/app/public_router.json:ro
       - node-3-data:/app/data
-    command:
-      [
-        "--key-file",
-        "/app/key.json",
-        "--port",
-        "3003",
-        "--router",
-        "/app/public_router.json",
-      ]
+    command: ["--key-file", "/app/key.json", "--port", "3003", "--router", "/app/public_router.json"]
     ports:
       - "3003:3003"
-    restart: unless-stopped
 
   router:
     build:
@@ -160,11 +110,7 @@ services:
         condition: service_started
     env_file:
       - .env
-    environment:
-      - HTTP_RPC=http://ethereum:8545
-      - WS_RPC=ws://ethereum:8545
-      - AVS_DEPLOYMENT_PATH=/app/.nodes/avs_deploy.json
-      - STORAGE_DIR=/app/data
+    environment: *app-env
     volumes:
       - ./config/.nodes:/app/.nodes:ro
       - ./config/router_key.json:/app/router_key.json:ro
