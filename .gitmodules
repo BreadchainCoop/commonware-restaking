@@ -1,0 +1,7 @@
+[submodule "contracts"]
+	path = contracts
+	url = https://github.com/BreadchainCoop/commonware-restaking-contracts.git
+	# Not checked out by default so cargo does not clone the Solidity
+	# dependency tree for crates that depend on this repo via git.
+	# Fetch it with: git submodule update --init --checkout --recursive contracts
+	update = none

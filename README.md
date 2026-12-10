@@ -87,6 +87,21 @@ Tuning environment variables:
 - Height sequencing, certificate assembly, and on‑chain execution by the [`router`](./examples/counter/router) (increments a counter contract)
 - Task digests and directive wire formats via [`core`](./core) wire + validator utilities
 
+## Contract bindings
+
+The `sol!` bindings in [`bindings`](./bindings) and [`examples/counter/bindings`](./examples/counter/bindings) are generated from ABI JSON files that are produced from the [`contracts`](./contracts) submodule ([commonware-restaking-contracts](https://github.com/BreadchainCoop/commonware-restaking-contracts)). The submodule is not checked out by default. To update the contracts:
+
+```bash
+git submodule update --init --checkout --recursive contracts
+git -C contracts checkout <commit>
+scripts/generate_abis.sh   # requires forge and jq
+git add contracts bindings/abis examples/counter/bindings/abis
+```
+
+CI fails if the committed ABIs don't match the pinned submodule commit.
+
+The local stack does not build contracts from this submodule: the `eigenlayer` service (`ghcr.io/breadchaincoop/eigenlayer:latest` in [`docker-compose.yml`](./docker-compose.yml)) deploys its own build of the contracts. Bump the submodule and that image together, and keep them on the same contracts commit, or the bindings can describe functions the deployed contracts don't have.
+
 ## Quick Start
 
 ### Prerequisites
