@@ -1,0 +1,43 @@
+name: ABIs
+
+# Fails if the committed ABI JSON files do not match what the pinned
+# `contracts` submodule commit produces. Fix with scripts/generate_abis.sh.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - contracts
+      - .gitmodules
+      - bindings/abis/**
+      - examples/counter/bindings/abis/**
+      - scripts/generate_abis.sh
+      - .github/workflows/abis.yml
+
+jobs:
+  abis:
+    name: ABIs match contracts submodule
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # The submodule has `update = none` so cargo git dependents skip it;
+      # --checkout overrides that here.
+      - name: Checkout contracts submodule
+        run: git submodule update --init --checkout --recursive contracts
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: stable
+
+      - name: Regenerate ABIs
+        run: scripts/generate_abis.sh
+
+      - name: Check for drift
+        run: |
+          if ! git diff --exit-code -- bindings/abis examples/counter/bindings/abis; then
+            echo "::error::Committed ABIs differ from the contracts submodule. Run scripts/generate_abis.sh and commit the result."
+            exit 1
+          fi
