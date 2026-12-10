@@ -8,6 +8,8 @@
 # Usage: scripts/generate_abis.sh
 # To pick up new contract versions, bump the submodule commit, run this
 # script, and commit both the submodule and the regenerated ABIs.
+# The ghcr.io/breadchaincoop/eigenlayer image deploys its own build of these
+# contracts: keep it on the same contracts commit as the submodule.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

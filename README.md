@@ -100,6 +100,8 @@ git add contracts bindings/abis examples/counter/bindings/abis
 
 CI fails if the committed ABIs don't match the pinned submodule commit.
 
+The local stack does not build contracts from this submodule: the `eigenlayer` service (`ghcr.io/breadchaincoop/eigenlayer:latest` in [`docker-compose.yml`](./docker-compose.yml)) deploys its own build of the contracts. Bump the submodule and that image together, and keep them on the same contracts commit, or the bindings can describe functions the deployed contracts don't have.
+
 ## Quick Start
 
 ### Prerequisites

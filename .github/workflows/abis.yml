@@ -14,6 +14,9 @@ on:
       - scripts/generate_abis.sh
       - .github/workflows/abis.yml
 
+permissions:
+  contents: read
+
 jobs:
   abis:
     name: ABIs match contracts submodule
