@@ -386,6 +386,196 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::reporter::certified_channel;
+    use crate::sequencer::{resolution_channel, shared_assignments};
+    use alloy::rpc::client::RpcClient;
+    use alloy::rpc::json_rpc::{RequestPacket, ResponsePacket, SerializedRequest};
+    use alloy::sol_types::SolCall;
+    use alloy::transports::mock::{Asserter, MockTransport};
+    use alloy::transports::{TransportError, TransportFut};
+    use alloy_primitives::U64;
+    use alloy_provider::ProviderBuilder;
+    use commonware_avs_bindings::bls_apk_registry::BLSApkRegistry;
+    use commonware_avs_bindings::bls_sig_check_operator_state_retriever::{
+        BLSSigCheckOperatorStateRetriever, BN254::G2Point, IBLSSignatureCheckerTypes,
+    };
+    use commonware_avs_core::bn254::get_signer;
+    use commonware_cryptography::certificate::Signers;
+    use commonware_cryptography::{Hasher as _, Sha256, Signer as _};
+    use commonware_utils::ordered::Set;
+    use commonware_utils::{Participant, TryCollect};
+    use std::sync::{Arc, Mutex};
+    use std::task::{Context, Poll};
+
+    /// Test transport that records every JSON-RPC request and delegates the
+    /// response to an inner [`MockTransport`].
+    ///
+    /// `Asserter` alone serves queued responses regardless of the request, so it
+    /// can't tell an `eth_call` pinned to a block from one that silently falls
+    /// back to `latest`; the recorded requests can.
+    #[derive(Clone)]
+    struct RecordingTransport {
+        inner: MockTransport,
+        requests: Arc<Mutex<Vec<SerializedRequest>>>,
+    }
+
+    impl tower::Service<RequestPacket> for RecordingTransport {
+        type Response = ResponsePacket;
+        type Error = TransportError;
+        type Future = TransportFut<'static>;
+
+        fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+            self.inner.poll_ready(cx)
+        }
+
+        fn call(&mut self, request: RequestPacket) -> Self::Future {
+            {
+                let mut requests = self.requests.lock().unwrap();
+                match &request {
+                    RequestPacket::Single(single) => requests.push(single.clone()),
+                    RequestPacket::Batch(batch) => requests.extend(batch.iter().cloned()),
+                }
+            }
+            self.inner.call(request)
+        }
+    }
+
+    /// Handler that records the reference block it was given instead of
+    /// submitting anything.
+    #[derive(Default)]
+    struct RecordingHandler {
+        reference_block_number: Option<u32>,
+    }
+
+    #[async_trait::async_trait]
+    impl BlsSignatureVerificationHandler for RecordingHandler {
+        type TaskData = u64;
+
+        async fn handle_verification(
+            &mut self,
+            _height: u64,
+            _msg_hash: FixedBytes<32>,
+            _quorum_numbers: Bytes,
+            reference_block_number: u32,
+            _non_signer_data: IBLSSignatureCheckerTypes::NonSignerStakesAndSignature,
+            _task_data: Option<&Self::TaskData>,
+        ) -> Result<ExecutionResult> {
+            self.reference_block_number = Some(reference_block_number);
+            Ok(ExecutionResult {
+                transaction_hash: "0x0".to_string(),
+                block_number: None,
+                gas_used: None,
+                status: Some(true),
+                contract_address: None,
+            })
+        }
+    }
+
+    /// An empty `NonSignerStakesAndSignature` (every operator signed).
+    fn empty_non_signer_data() -> IBLSSignatureCheckerTypes::NonSignerStakesAndSignature {
+        IBLSSignatureCheckerTypes::NonSignerStakesAndSignature {
+            nonSignerQuorumBitmapIndices: vec![],
+            nonSignerPubkeys: vec![],
+            quorumApks: vec![],
+            apkG2: G2Point {
+                X: [U256::ZERO; 2],
+                Y: [U256::ZERO; 2],
+            },
+            sigma: G1Point {
+                X: U256::ZERO,
+                Y: U256::ZERO,
+            },
+            quorumApkIndices: vec![],
+            totalStakeIndices: vec![],
+            nonSignerStakeIndices: vec![],
+        }
+    }
+
+    /// Every EigenLayer read in a submission must be pinned to the block fetched
+    /// up front, not `latest`: `pubkeyHashToOperator` and
+    /// `getNonSignerStakesAndSignature` are both `eth_call`s that would silently
+    /// read a different state snapshot if a refactor dropped their `.block(..)`.
+    #[tokio::test]
+    async fn submit_pins_every_eth_call_to_the_fetched_block() {
+        const BLOCK: u64 = 0x1234;
+        let operator = Address::repeat_byte(0xAB);
+
+        // The RPC responses, in the order `submit` issues the requests.
+        let asserter = Asserter::new();
+        asserter.push_success(&U64::from(BLOCK));
+        asserter.push_success(&Bytes::from(
+            BLSApkRegistry::pubkeyHashToOperatorCall::abi_encode_returns(&operator),
+        ));
+        asserter.push_success(&Bytes::from(
+            BLSSigCheckOperatorStateRetriever::getNonSignerStakesAndSignatureCall::abi_encode_returns(
+                &empty_non_signer_data(),
+            ),
+        ));
+
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let transport = RecordingTransport {
+            inner: MockTransport::new(asserter),
+            requests: requests.clone(),
+        };
+        let provider = ProviderBuilder::new().connect_client(RpcClient::new(transport, true));
+
+        // One registered operator that signed the certificate, so its address is
+        // a cache miss and `pubkeyHashToOperator` is called.
+        let key = get_signer("1");
+        let participants: Set<PublicKey> = [key.public_key()]
+            .into_iter()
+            .try_collect()
+            .expect("no duplicate keys");
+        let scheme = Bn254Scheme::verifier(participants, vec![key.public_g1()]);
+        let certificate = Bn254Certificate {
+            signers: Signers::from(1, [Participant::new(0)]),
+            signature: key.sign_digest(&[7u8; 32]),
+        };
+        let digest = {
+            let mut hasher = Sha256::new();
+            hasher.update(b"task");
+            hasher.finalize()
+        };
+
+        let (_certified_tx, certified_rx) = certified_channel::<Bn254Scheme>();
+        let (resolutions_tx, _resolutions_rx) = resolution_channel();
+        let mut submitter = Submitter::new(
+            scheme,
+            provider.clone(),
+            BLSApkRegistry::new(Address::repeat_byte(0x01), provider.clone()),
+            BLSSigCheckOperatorStateRetriever::new(Address::repeat_byte(0x02), provider),
+            Address::repeat_byte(0x03),
+            RecordingHandler::default(),
+            shared_assignments::<u64>(),
+            certified_rx,
+            resolutions_tx,
+            b"test".to_vec(),
+            Bytes::from_static(&[0x00]),
+        );
+
+        submitter
+            .submit(1, digest, &certificate, &42u64)
+            .await
+            .expect("submission succeeds");
+
+        // The fetched block reaches the handler...
+        assert_eq!(submitter.handler.reference_block_number, Some(BLOCK as u32));
+
+        // ...and both eth_calls carry it as their block parameter.
+        let requests = requests.lock().unwrap();
+        let methods: Vec<&str> = requests.iter().map(|r| r.method()).collect();
+        assert_eq!(methods, ["eth_blockNumber", "eth_call", "eth_call"]);
+        let expected_block = serde_json::json!(format!("{BLOCK:#x}"));
+        for request in requests.iter().filter(|r| r.method() == "eth_call") {
+            let params: serde_json::Value =
+                serde_json::from_str(request.params().expect("eth_call has params").get()).unwrap();
+            assert_eq!(
+                params.get(1),
+                Some(&expected_block),
+                "eth_call must be pinned to the fetched block, got params {params}"
+            );
+        }
+    }
 
     /// Builds a `G1PublicKey` from decimal affine coordinates.
     fn g1(x: &str, y: &str) -> G1PublicKey {
