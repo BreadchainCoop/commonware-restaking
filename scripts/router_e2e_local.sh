@@ -16,11 +16,19 @@ LOG_DIR="$PROJECT_ROOT/logs"
 # Create logs directory
 mkdir -p "$LOG_DIR"
 
+# Copy of the user's own .env, taken before it is rewritten for local mode
+# (outside the repo, mode 0600). Put back on exit so real keys aren't lost.
+ENV_BACKUP=""
+
 # Cleanup function
 cleanup() {
     echo -e "${YELLOW}Cleaning up Docker containers...${NC}"
     cd "$PROJECT_ROOT"
     docker compose down || true
+    if [ -n "$ENV_BACKUP" ] && [ -f "$ENV_BACKUP" ]; then
+        mv -f "$ENV_BACKUP" "$PROJECT_ROOT/.env"
+        echo "Restored your original .env"
+    fi
     echo -e "${GREEN}Cleanup completed${NC}"
 }
 
@@ -43,16 +51,21 @@ echo -e "${YELLOW}Step 2: Setting up environment files...${NC}"
 # Copy config template
 cp config/config.example.json config/config.json
 
-# Create .env from the template if there isn't one yet
-if [ ! -f .env ]; then
-    cp example.env .env
+# docker compose reads .env, so the local settings have to go there. Start from
+# the user's .env if there is one (backed up and restored by cleanup), otherwise
+# from the template.
+if [ -f .env ]; then
+    ENV_BACKUP="$(mktemp)"
+    cp .env "$ENV_BACKUP"
+    ENV_SOURCE="$ENV_BACKUP"
+    echo "Backed up your .env; it will be restored when the script exits"
+else
+    ENV_SOURCE="example.env"
 fi
 
-# Update .env for local mode.
-#
-# Portability: `sed -i ''` only works with BSD sed (macOS) and a bare `sed -i`
-# only works with GNU sed (Linux). `-i.bak` (suffix attached, no space) works
-# with both, so edit in place that way and delete the backup afterwards.
+# Write .env for local mode. sed reads the source and writes .env through a
+# redirect rather than editing in place, so there is no `sed -i` (whose syntax
+# differs between GNU and BSD sed) and no .bak file holding keys.
 echo "Configuring .env for local mode..."
 
 # Use default Anvil private key for testing
@@ -60,19 +73,21 @@ DEFAULT_PRIVATE_KEY="0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf
 # The local chain forks Sepolia; override by exporting FORK_URL before running.
 FORK_URL="${FORK_URL:-https://ethereum-sepolia-rpc.publicnode.com}"
 
+# Any FORK_URL line, commented or not, is dropped and the chosen URL appended
+# with printf, so the URL never passes through sed (no escaping of & | \).
 # The address range uncomments the Sepolia block of example.env only (the local
 # chain is a Sepolia fork), leaving the Mainnet block commented out.
-sed -i.bak \
+sed \
     -e 's|^HTTP_RPC=.*|HTTP_RPC=http://localhost:8545|' \
     -e 's|^WS_RPC=.*|WS_RPC=ws://localhost:8545|' \
     -e 's|^RPC_URL=.*|RPC_URL=http://ethereum:8545|' \
     -e 's|^ENVIRONMENT=.*|ENVIRONMENT=LOCAL|' \
-    -e "s|^# *FORK_URL=.*|FORK_URL=$FORK_URL|" \
+    -e '/^#* *FORK_URL=/d' \
     -e "s|^PRIVATE_KEY=.*|PRIVATE_KEY=$DEFAULT_PRIVATE_KEY|" \
     -e "s|^FUNDED_KEY=.*|FUNDED_KEY=$DEFAULT_PRIVATE_KEY|" \
     -e '/EigenLayer Contract Addresses (Sepolia Testnet)/,/^$/s|^# *\([A-Z_]*_ADDRESS=\)|\1|' \
-    .env
-rm -f .env.bak
+    "$ENV_SOURCE" > .env
+printf 'FORK_URL=%s\n' "$FORK_URL" >> .env
 
 echo "Environment configuration complete"
 
