@@ -93,7 +93,7 @@ The `sol!` bindings in [`bindings`](./bindings) and [`examples/counter/bindings`
 
 ```bash
 git submodule update --init --checkout --recursive contracts
-git -C contracts checkout <commit>
+git -C contracts checkout <release tag>   # e.g. v0.1.0
 scripts/generate_abis.sh   # requires forge and jq
 git add contracts bindings/abis examples/counter/bindings/abis
 ```
