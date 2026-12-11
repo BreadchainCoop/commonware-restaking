@@ -68,7 +68,12 @@ Contract addresses are loaded from the deployment JSON file.
 cargo run -p counter-router --release -- --key-file router_key.json --port 3000
 ```
 
-`--key-file` is the router's own BLS private key (`{"privateKey": "..."}`).
+`--key-file` is the router's own BLS private key. It may be an encrypted
+EigenLayer BLS keystore (the `{"pubKey": ..., "crypto": ...}` file written by
+`eigenlayer keys create --key-type bls`), or, for local development only, a
+plaintext `{"privateKey": "<decimal>"}` file. The password for an encrypted
+keystore is read from `--key-password-file <path>` if given, otherwise from the
+`BLS_KEY_PASSWORD` environment variable.
 `--bootstrappers` optionally takes a comma-separated list of additional peer
 addresses. Nodes locate the router via a separate file carrying its public
 identity and socket address (`{g2_x1, g2_x2, g2_y1, g2_y2, address, port}`,

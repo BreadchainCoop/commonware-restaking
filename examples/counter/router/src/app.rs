@@ -14,9 +14,8 @@ mod factories;
 mod provider;
 mod source;
 
-use ark_bn254::Fr;
 use clap::{Arg, Command, value_parser};
-use commonware_avs_core::bn254::{Bn254, Bn254Scheme, G1PublicKey, PrivateKey, PublicKey};
+use commonware_avs_core::bn254::{Bn254Scheme, G1PublicKey, PublicKey};
 use commonware_avs_core::consensus::StaticEpochMonitor;
 use commonware_avs_eigenlayer::{EigenStakingClient, QuorumInfo};
 use commonware_avs_router::automaton::RouterAutomaton;
@@ -38,6 +37,7 @@ use commonware_runtime::{
 };
 use commonware_utils::ordered::{Map, Set};
 use commonware_utils::{NZU16, NZU64, NZUsize, NonZeroDuration};
+use counter_common::keys::load_signer;
 use counter_common::types::CounterTaskData;
 use counter_common::{
     ack_messages_per_second, agg_activity_timeout, agg_window, p2p_message_backlog,
@@ -45,29 +45,11 @@ use counter_common::{
 };
 use eigen_logging::log_level::LogLevel;
 use governor::Quota;
-use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::env;
-use std::fs;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex};
-
-#[derive(Debug, Serialize, Deserialize)]
-#[allow(non_snake_case)]
-struct KeyConfig {
-    privateKey: String,
-}
-fn get_signer(key: &str) -> Bn254 {
-    let fr = Fr::from_str(key).expect("Invalid decimal string for private key");
-    let key = PrivateKey::from(fr);
-    Bn254::new(key).expect("Failed to create signer")
-}
-fn load_key_from_file(path: &str) -> String {
-    let contents = fs::read_to_string(path).expect("Could not read key file");
-    let config: KeyConfig = serde_json::from_str(&contents).expect("Could not parse key file");
-    config.privateKey
-}
 
 // Unique namespace to avoid message replay attacks.
 const APPLICATION_NAMESPACE: &[u8] = b"_COMMONWARE_AGGREGATION_";
@@ -112,11 +94,18 @@ pub fn main() {
                 .value_delimiter(',')
                 .value_parser(value_parser!(String)),
         )
+        .arg(Arg::new("key-file").long("key-file").required(true).help(
+            "Path to the BLS key file: an encrypted EigenLayer keystore, or a \
+                     plaintext {\"privateKey\": ...} file for development",
+        ))
         .arg(
-            Arg::new("key-file")
-                .long("key-file")
-                .required(true)
-                .help("Path to the YAML file containing the private key"),
+            Arg::new("key-password-file")
+                .long("key-password-file")
+                .required(false)
+                .help(
+                    "File containing the password for an encrypted --key-file \
+                     (default: the BLS_KEY_PASSWORD environment variable)",
+                ),
         )
         .arg(
             Arg::new("port")
@@ -133,8 +122,10 @@ pub fn main() {
     let port = matches
         .get_one::<String>("port")
         .expect("Please provide port");
-    let key = load_key_from_file(key_file);
-    let signer = get_signer(&key);
+    let password_file = matches
+        .get_one::<String>("key-password-file")
+        .map(String::as_str);
+    let signer = load_signer(key_file, password_file).expect("Could not load BLS key");
     let port = port.parse::<u16>().expect("Port not well-formed");
     tracing::info!(port, "loaded port");
 
